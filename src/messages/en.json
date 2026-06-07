@@ -1,0 +1,71 @@
+{
+  "common": {
+    "title": "Better 82-0 | NBA Team Builder & Battle",
+    "description": "Build your NBA all-time team and battle head-to-head.",
+    "playNow": "Play Now",
+    "leaderboard": "Leaderboard"
+  },
+  "home": {
+    "hero_title": "Can You Go 82-0?",
+    "hero_subtitle": "Draft NBA legends and battle head-to-head. Solo mode or challenge a friend.",
+    "solo_card_title": "Solo Mode",
+    "solo_card_desc": "Build your dream team and simulate an 82-game season.",
+    "versus_card_title": "VS Battle",
+    "versus_card_desc": "Draft head-to-head against a friend or AI opponent.",
+    "how_to_play": "How to Play"
+  },
+  "game": {
+    "spin_button": "Spin!",
+    "spinning": "Spinning...",
+    "select_player": "Select Your Player",
+    "pick_player": "Pick",
+    "current_roster": "Your Roster",
+    "spin_count": "Spin {current} of {total}",
+    "era_label": "Era: {decade}s",
+    "team_label": "Team: {team}",
+    "round_label": "Round {current} of {total}",
+    "player_turn": "{player}'s Turn",
+    "p1_name": "Player 1",
+    "p2_name": "Player 2",
+    "ai_name": "CPU",
+    "local_pk": "Local PK",
+    "vs_ai": "VS AI",
+    "mode_select": "Choose Battle Mode"
+  },
+  "result": {
+    "title": "Season Results",
+    "record": "Final Record: {wins}-{losses}",
+    "perfect": "PERFECT SEASON!",
+    "legendary": "Legendary Season!",
+    "great": "Great Season!",
+    "good": "Solid Team!",
+    "decent": "Decent Season",
+    "rough": "Rough Season",
+    "team_rating": "Team Rating",
+    "chemistry": "Chemistry",
+    "final_score": "Final Score",
+    "play_again": "Play Again",
+    "share_button": "Share Results",
+    "share_text": "I went {wins}-{losses} on Better 82-0! Can you beat my team?"
+  },
+  "versus": {
+    "title": "VS Battle",
+    "winner": "{player} Wins!",
+    "p1_record": "P1 Record: {wins}-{losses}",
+    "p2_record": "P2 Record: {wins}-{losses}",
+    "tiebreaker": "Tiebreak: Higher team score wins",
+    "draft_complete": "Draft Complete! Simulating...",
+    "mode_select_title": "Choose Your Battle"
+  },
+  "leaderboard": {
+    "title": "Leaderboard",
+    "subtitle": "Top teams built by players",
+    "rank": "Rank",
+    "record": "Record",
+    "team": "Team",
+    "rating": "Rating",
+    "date": "Date",
+    "no_results": "No results yet. Be the first to play!",
+    "clear": "Clear All"
+  }
+}

@@ -1,3 +1,5 @@
-export default function Home() {
-  return <div>Better 82-0</div>;
+import { redirect } from 'next/navigation';
+
+export default function RootPage() {
+  redirect('/en');
 }
