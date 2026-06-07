@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
+import { Header } from '@/components/layout/Header';
 import '../globals.css';
 
 export function generateStaticParams() {
@@ -30,6 +31,7 @@ export default async function LocaleLayout({
       <body className="min-h-screen bg-[#F5F0E6] text-[#1A1A1A] antialiased">
         <NextIntlClientProvider locale={locale} messages={messages}>
           <div className="flex min-h-screen flex-col">
+            <Header />
             <main className="flex-1">{children}</main>
           </div>
         </NextIntlClientProvider>
