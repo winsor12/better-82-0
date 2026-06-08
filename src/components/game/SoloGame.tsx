@@ -7,7 +7,7 @@ import { PlayerCard } from './PlayerCard';
 import { RosterBoard } from './RosterBoard';
 import { SpinDisplay } from './SpinDisplay';
 import { ResultCard } from './ResultCard';
-import { getRandomSpin } from '@/lib/game/spinner';
+import { getRandomSpin, rerollFranchise, rerollEra } from '@/lib/game/spinner';
 import { simulateSeason } from '@/lib/game/engine';
 import type { Player, SpinResult, DraftedTeam } from '@/lib/game/scoring';
 import { generateGameId } from '@/lib/game/spinner';
@@ -22,6 +22,8 @@ interface GameState {
   selectedPlayers: Player[];
   selectedEras: number[];
   draftedTeam: DraftedTeam | null;
+  teamRerolled: boolean;
+  eraRerolled: boolean;
 }
 
 const INITIAL_STATE: GameState = {
@@ -31,6 +33,8 @@ const INITIAL_STATE: GameState = {
   selectedPlayers: [],
   selectedEras: [],
   draftedTeam: null,
+  teamRerolled: false,
+  eraRerolled: false,
 };
 
 type Action =
@@ -38,16 +42,22 @@ type Action =
   | { type: 'SPIN_COMPLETE'; spin: SpinResult }
   | { type: 'SPIN_EMPTY' }
   | { type: 'SELECT_PLAYER'; player: Player }
-  | { type: 'PLAY_AGAIN' };
+  | { type: 'PLAY_AGAIN' }
+  | { type: 'REROLL_TEAM'; spin: SpinResult }
+  | { type: 'REROLL_ERA'; spin: SpinResult };
 
 function gameReducer(state: GameState, action: Action): GameState {
   switch (action.type) {
     case 'SPIN':
       return { ...state, phase: 'spinning' };
     case 'SPIN_COMPLETE':
-      return { ...state, phase: 'selecting', currentSpin: action.spin };
+      return { ...state, phase: 'selecting', currentSpin: action.spin, teamRerolled: false, eraRerolled: false };
     case 'SPIN_EMPTY':
       return { ...state, phase: 'ready' };
+    case 'REROLL_TEAM':
+      return { ...state, currentSpin: action.spin, teamRerolled: true };
+    case 'REROLL_ERA':
+      return { ...state, currentSpin: action.spin, eraRerolled: true };
     case 'SELECT_PLAYER': {
       const newPlayers = [...state.selectedPlayers, action.player];
       const newEras = state.currentSpin
@@ -82,6 +92,8 @@ function gameReducer(state: GameState, action: Action): GameState {
         currentSpin: null,
         selectedPlayers: newPlayers,
         selectedEras: newEras,
+        teamRerolled: false,
+        eraRerolled: false,
       };
     }
     case 'PLAY_AGAIN':
@@ -110,6 +122,25 @@ export function SoloGame() {
     }, 800);
   }, [state.selectedPlayers]);
 
+  const handleRerollTeam = useCallback(() => {
+    if (!state.currentSpin || state.teamRerolled) return;
+    const filledPositions = state.selectedPlayers.map(p => p.position);
+    const newSpin = rerollFranchise(playerData as { teams: any[] }, filledPositions);
+    if (newSpin && newSpin.availablePlayers.length > 0) {
+      dispatch({ type: 'REROLL_TEAM', spin: newSpin });
+    }
+  }, [state.currentSpin, state.teamRerolled, state.selectedPlayers]);
+
+  const handleRerollEra = useCallback(() => {
+    if (!state.currentSpin || state.eraRerolled) return;
+    const usedDecades = state.selectedEras;
+    const filledPositions = state.selectedPlayers.map(p => p.position);
+    const newSpin = rerollEra(state.currentSpin.franchise, usedDecades, filledPositions);
+    if (newSpin && newSpin.availablePlayers.length > 0) {
+      dispatch({ type: 'REROLL_ERA', spin: newSpin });
+    }
+  }, [state.currentSpin, state.eraRerolled, state.selectedPlayers, state.selectedEras]);
+
   const handleSelectPlayer = useCallback((player: Player) => {
     dispatch({ type: 'SELECT_PLAYER', player });
   }, []);
@@ -134,61 +165,70 @@ export function SoloGame() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
-      <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
-        <div>
-          <AnimatePresence mode="wait">
-            {(state.phase === 'ready' || state.phase === 'spinning') && !state.currentSpin && (
-              <motion.div
-                key="spin"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={spring}
-                className="flex flex-col items-center gap-6 py-12"
-              >
-                <h2 className="text-2xl font-black">
-                  {t('spin_count', { current: Math.min(state.spinCount + 1, TOTAL_SPINS), total: TOTAL_SPINS })}
-                </h2>
-                {state.phase === 'spinning' ? (
-                  <SpinDisplay spin={null} isSpinning />
-                ) : (
-                  <motion.button
-                    onClick={handleSpin}
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    className="rounded-2xl bg-gradient-to-r from-orange-500 to-orange-600 px-12 py-5 text-2xl font-black text-white shadow-lg shadow-orange-500/30 transition-all hover:shadow-orange-500/50"
-                  >
-                    {t('spin_button')}
-                  </motion.button>
-                )}
-              </motion.div>
-            )}
+      <AnimatePresence mode="wait">
+        {(state.phase === 'ready' || state.phase === 'spinning') && !state.currentSpin && (
+          <motion.div
+            key="spin"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={spring}
+            className="grid gap-8 lg:grid-cols-[1fr_360px]"
+          >
+            <div className="flex flex-col items-center gap-6 py-12">
+              <h2 className="text-2xl font-black">
+                {t('spin_count', { current: Math.min(state.spinCount + 1, TOTAL_SPINS), total: TOTAL_SPINS })}
+              </h2>
+              {state.phase === 'spinning' ? (
+                <SpinDisplay spin={null} isSpinning />
+              ) : (
+                <motion.button
+                  onClick={handleSpin}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  className="rounded-2xl bg-gradient-to-r from-orange-500 to-orange-600 px-12 py-5 text-2xl font-black text-white shadow-lg shadow-orange-500/30 transition-all hover:shadow-orange-500/50"
+                >
+                  {t('spin_button')}
+                </motion.button>
+              )}
+            </div>
+            <div>
+              <RosterBoard players={state.selectedPlayers} />
+            </div>
+          </motion.div>
+        )}
 
-            {state.phase === 'selecting' && state.currentSpin && (
-              <motion.div
-                key="select"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={spring}
-              >
-                <div className="mb-6 flex justify-center">
-                  <SpinDisplay spin={state.currentSpin} isSpinning={false} />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {state.currentSpin.availablePlayers.map(player => (
-                    <PlayerCard key={player.name} player={player} onSelect={handleSelectPlayer} />
-                  ))}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
-        <div>
-          <RosterBoard players={state.selectedPlayers} />
-        </div>
-      </div>
+        {state.phase === 'selecting' && state.currentSpin && (
+          <motion.div
+            key="select"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={spring}
+          >
+            <div className="flex justify-center">
+              <SpinDisplay
+                spin={state.currentSpin}
+                isSpinning={false}
+                teamRerolled={state.teamRerolled}
+                eraRerolled={state.eraRerolled}
+                onRerollTeam={handleRerollTeam}
+                onRerollEra={handleRerollEra}
+              />
+            </div>
+            <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
+              <div className="flex flex-col gap-2 max-h-[85vh] overflow-y-auto">
+                {state.currentSpin.availablePlayers.map(player => (
+                  <PlayerCard key={player.name} player={player} onSelect={handleSelectPlayer} />
+                ))}
+              </div>
+              <div>
+                <RosterBoard players={state.selectedPlayers} />
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

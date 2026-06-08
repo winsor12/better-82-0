@@ -30,7 +30,10 @@
     "ai_name": "CPU",
     "local_pk": "Local PK",
     "vs_ai": "VS AI",
-    "mode_select": "Choose Battle Mode"
+    "mode_select": "Choose Battle Mode",
+    "reroll_team": "Re-spin",
+    "reroll_era": "Re-spin",
+    "ai_selecting": "CPU is selecting..."
   },
   "result": {
     "title": "Season Results",

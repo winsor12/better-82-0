@@ -53,6 +53,55 @@ export function getRandomSpin(
 }
 
 /**
+ * Re-roll just the franchise, keeping the current era's decade structure
+ * but picking a new random franchise and era from it
+ */
+export function rerollFranchise(
+  playerData: { teams: Franchise[] },
+  excludePositions: string[] = []
+): SpinResult | null {
+  const franchise = playerData.teams[
+    Math.floor(Math.random() * playerData.teams.length)
+  ];
+
+  const era = franchise.eras[
+    Math.floor(Math.random() * franchise.eras.length)
+  ];
+
+  const availablePlayers = [...era.players]
+    .filter((p) => !excludePositions.includes(p.position))
+    .sort(() => Math.random() - 0.5);
+
+  return { franchise, era, availablePlayers };
+}
+
+/**
+ * Re-roll just the era within the same franchise
+ */
+export function rerollEra(
+  franchise: Franchise,
+  excludeDecades: number[] = [],
+  excludePositions: string[] = []
+): SpinResult | null {
+  let availableEras = franchise.eras.filter(
+    (e) => !excludeDecades.includes(e.decade)
+  );
+  if (availableEras.length === 0) {
+    availableEras = franchise.eras;
+  }
+
+  const era = availableEras[
+    Math.floor(Math.random() * availableEras.length)
+  ];
+
+  const availablePlayers = [...era.players]
+    .filter((p) => !excludePositions.includes(p.position))
+    .sort(() => Math.random() - 0.5);
+
+  return { franchise, era, availablePlayers };
+}
+
+/**
  * Generate a unique ID for a game result
  */
 export function generateGameId(): string {

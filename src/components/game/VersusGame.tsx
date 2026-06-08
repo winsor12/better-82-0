@@ -7,7 +7,7 @@ import { PlayerCard } from './PlayerCard';
 import { RosterBoard } from './RosterBoard';
 import { SpinDisplay } from './SpinDisplay';
 import { VersusResult } from './VersusResult';
-import { getRandomSpin, generateGameId } from '@/lib/game/spinner';
+import { getRandomSpin, rerollFranchise, rerollEra, generateGameId } from '@/lib/game/spinner';
 import { simulateSeason, compareTeams } from '@/lib/game/engine';
 import { aiSelectPlayer } from '@/lib/game/ai';
 import type { Player, SpinResult, DraftedTeam } from '@/lib/game/scoring';
@@ -31,6 +31,8 @@ interface VersusState {
   p1Team: DraftedTeam | null;
   p2Team: DraftedTeam | null;
   winner: 1 | 2 | 'tie' | null;
+  teamRerolled: boolean;
+  eraRerolled: boolean;
 }
 
 const INITIAL: VersusState = {
@@ -47,6 +49,8 @@ const INITIAL: VersusState = {
   p1Team: null,
   p2Team: null,
   winner: null,
+  teamRerolled: false,
+  eraRerolled: false,
 };
 
 const TOTAL_ROUNDS = 10;
@@ -56,7 +60,9 @@ type Action =
   | { type: 'SPIN' }
   | { type: 'SPIN_COMPLETE'; spin: SpinResult }
   | { type: 'SELECT_PLAYER'; player: Player }
-  | { type: 'PLAY_AGAIN' };
+  | { type: 'PLAY_AGAIN' }
+  | { type: 'REROLL_TEAM'; spin: SpinResult }
+  | { type: 'REROLL_ERA'; spin: SpinResult };
 
 function versusReducer(state: VersusState, action: Action): VersusState {
   switch (action.type) {
@@ -67,7 +73,13 @@ function versusReducer(state: VersusState, action: Action): VersusState {
       return { ...state, phase: 'spinning' };
 
     case 'SPIN_COMPLETE':
-      return { ...state, phase: 'selecting', currentSpin: action.spin };
+      return { ...state, phase: 'selecting', currentSpin: action.spin, teamRerolled: false, eraRerolled: false };
+
+    case 'REROLL_TEAM':
+      return { ...state, currentSpin: action.spin, teamRerolled: true };
+
+    case 'REROLL_ERA':
+      return { ...state, currentSpin: action.spin, eraRerolled: true };
 
     case 'SELECT_PLAYER': {
       const isP1 = state.turn === 1;
@@ -103,6 +115,7 @@ function versusReducer(state: VersusState, action: Action): VersusState {
         p1Players: newP1Players, p1Eras: newP1Eras,
         p2Players: newP2Players, p2Eras: newP2Eras,
         currentSpin: null,
+        teamRerolled: false, eraRerolled: false,
       };
     }
 
@@ -120,6 +133,10 @@ export function VersusGame() {
 
   const isP1Turn = state.turn === 1;
   const activePlayers = isP1Turn ? state.p1Players : state.p2Players;
+  const activeEras = isP1Turn ? state.p1Eras : state.p2Eras;
+
+  // Is this a human player's turn?
+  const isHumanTurn = isP1Turn || state.mode === 'local';
 
   const handleSpin = useCallback(() => {
     dispatch({ type: 'SPIN' });
@@ -132,21 +149,29 @@ export function VersusGame() {
     }, 800);
   }, [activePlayers]);
 
+  const handleRerollTeam = useCallback(() => {
+    if (!state.currentSpin || state.teamRerolled) return;
+    const filledPositions = activePlayers.map(p => p.position);
+    const newSpin = rerollFranchise(playerData as { teams: any[] }, filledPositions);
+    if (newSpin && newSpin.availablePlayers.length > 0) {
+      dispatch({ type: 'REROLL_TEAM', spin: newSpin });
+    }
+  }, [state.currentSpin, state.teamRerolled, activePlayers]);
+
+  const handleRerollEra = useCallback(() => {
+    if (!state.currentSpin || state.eraRerolled) return;
+    const filledPositions = activePlayers.map(p => p.position);
+    const newSpin = rerollEra(state.currentSpin.franchise, activeEras, filledPositions);
+    if (newSpin && newSpin.availablePlayers.length > 0) {
+      dispatch({ type: 'REROLL_ERA', spin: newSpin });
+    }
+  }, [state.currentSpin, state.eraRerolled, activePlayers, activeEras]);
+
   const handleSelectPlayer = useCallback((player: Player) => {
     dispatch({ type: 'SELECT_PLAYER', player });
   }, []);
 
-  // AI auto-select when it's P2's turn in selecting phase
-  useEffect(() => {
-    if (state.mode !== 'ai' || state.turn !== 2 || state.phase !== 'selecting' || !state.currentSpin) return;
-    const timer = setTimeout(() => {
-      const pick = aiSelectPlayer(state.currentSpin!, state.p2Players, state.p2Eras);
-      dispatch({ type: 'SELECT_PLAYER', player: pick });
-    }, 600);
-    return () => clearTimeout(timer);
-  }, [state.mode, state.turn, state.phase, state.currentSpin, state.p2Players, state.p2Eras]);
-
-  // AI auto-spin when it's P2's turn in ready phase
+  // AI auto-select: spin → select, all automatic, no player cards shown
   useEffect(() => {
     if (state.mode !== 'ai' || state.turn !== 2 || state.phase !== 'ready' || state.versusMode !== 'playing') return;
     const timer = setTimeout(() => {
@@ -156,11 +181,16 @@ export function VersusGame() {
       setTimeout(() => {
         if (spin && spin.availablePlayers.length > 0) {
           dispatch({ type: 'SPIN_COMPLETE', spin });
+          // Immediately pick for AI
+          setTimeout(() => {
+            const pick = aiSelectPlayer(spin, state.p2Players, state.p2Eras);
+            dispatch({ type: 'SELECT_PLAYER', player: pick });
+          }, 400);
         }
       }, 800);
     }, 400);
     return () => clearTimeout(timer);
-  }, [state.mode, state.turn, state.phase, state.versusMode, state.p2Players]);
+  }, [state.mode, state.turn, state.phase, state.versusMode, state.p2Players, state.p2Eras]);
 
   // Mode selection screen
   if (state.versusMode === 'select') {
@@ -175,7 +205,7 @@ export function VersusGame() {
               whileTap={{ scale: 0.95 }}
               className="w-56 rounded-2xl border-2 border-black bg-orange-500 p-8 text-white shadow-lg"
             >
-              <div className="text-4xl mb-3">&#x1F465;</div>
+              <div className="text-4xl mb-3">👥</div>
               <div className="text-xl font-black">{t('local_pk')}</div>
               <div className="text-sm mt-1 opacity-80">Pass &amp; Play</div>
             </motion.button>
@@ -185,7 +215,7 @@ export function VersusGame() {
               whileTap={{ scale: 0.95 }}
               className="w-56 rounded-2xl border-2 border-black bg-blue-600 p-8 text-white shadow-lg"
             >
-              <div className="text-4xl mb-3">&#x1F916;</div>
+              <div className="text-4xl mb-3">🤖</div>
               <div className="text-xl font-black">{t('vs_ai')}</div>
               <div className="text-sm mt-1 opacity-80">VS Computer</div>
             </motion.button>
@@ -209,6 +239,9 @@ export function VersusGame() {
 
   const turnName = isP1Turn ? t('p1_name') : (state.mode === 'ai' ? t('ai_name') : t('p2_name'));
 
+  // AI turn: show "CPU is selecting..." instead of player cards
+  const isAITurn = state.mode === 'ai' && state.turn === 2;
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
       <div className="mb-6 text-center">
@@ -226,7 +259,29 @@ export function VersusGame() {
       </div>
 
       <AnimatePresence mode="wait">
-        {(state.phase === 'ready' || state.phase === 'spinning') && !state.currentSpin && (
+        {/* AI turn: show selecting message */}
+        {isAITurn && (
+          <motion.div
+            key="ai-selecting"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={spring}
+            className="flex flex-col items-center gap-4 py-12"
+          >
+            <motion.div
+              animate={{ rotate: 360 }}
+              transition={{ duration: 1, ease: 'linear', repeat: Infinity }}
+              className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-dashed border-blue-500/40"
+            >
+              <div className="text-3xl">🤖</div>
+            </motion.div>
+            <p className="text-lg font-semibold text-blue-500">{t('ai_selecting')}</p>
+          </motion.div>
+        )}
+
+        {/* Human turn: show spin button */}
+        {!isAITurn && (state.phase === 'ready' || state.phase === 'spinning') && !state.currentSpin && (
           <motion.div key="spin" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={spring} className="flex flex-col items-center gap-4 py-8">
             {state.phase === 'spinning' ? (
               <SpinDisplay spin={null} isSpinning />
@@ -247,12 +302,20 @@ export function VersusGame() {
           </motion.div>
         )}
 
-        {state.phase === 'selecting' && state.currentSpin && (
+        {/* Human selecting: show spin result + player cards */}
+        {!isAITurn && state.phase === 'selecting' && state.currentSpin && (
           <motion.div key="select" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={spring}>
-            <div className="mb-6 flex justify-center">
-              <SpinDisplay spin={state.currentSpin} isSpinning={false} />
+            <div className="mb-4 flex justify-center">
+              <SpinDisplay
+                spin={state.currentSpin}
+                isSpinning={false}
+                teamRerolled={state.teamRerolled}
+                eraRerolled={state.eraRerolled}
+                onRerollTeam={handleRerollTeam}
+                onRerollEra={handleRerollEra}
+              />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="flex flex-col gap-2 max-h-[85vh] overflow-y-auto">
               {state.currentSpin.availablePlayers.map(player => (
                 <PlayerCard key={player.name} player={player} onSelect={handleSelectPlayer} highlight={true} />
               ))}
